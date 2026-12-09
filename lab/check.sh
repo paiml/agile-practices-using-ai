@@ -24,6 +24,15 @@ file_sha256() {
   fi
 }
 
+# True when the cargo log shows the integration-test binary tests/$2.rs ran. The log is matched
+# on the "Running tests/<suite>.rs" line as cargo prints it with colour off; cargo is invoked
+# with CARGO_TERM_COLOR=never because CI (dtolnay/rust-toolchain) exports CARGO_TERM_COLOR=always, which
+# wraps the word "Running" in ANSI escapes. The ESC-stripping here is belt and braces only.
+harness_ran() {
+  esc=$(printf '\033')
+  sed "s/${esc}\\[[0-9;]*m//g" "$1" | grep -q "Running tests/$2\\.rs"
+}
+
 verify_and_run_tests() {
   dir="$1"
   suite="$2"
@@ -61,13 +70,13 @@ verify_and_run_tests() {
   if [ -n "$suite" ]; then
     (
       cd "$work" || exit 1
-      nice -n 10 cargo test -j 8 --test "$suite" --offline
+      CARGO_TERM_COLOR=never nice -n 10 cargo test -j 8 --test "$suite" --offline
     ) > "$out" 2>&1
     rc=$?
   else
     (
       cd "$work" || exit 1
-      nice -n 10 cargo test -j 8 --offline
+      CARGO_TERM_COLOR=never nice -n 10 cargo test -j 8 --offline
     ) > "$out" 2>&1
     rc=$?
   fi
@@ -86,10 +95,7 @@ verify_and_run_tests() {
     fail "$failed test(s) failed"
   fi
   if [ -n "$suite" ]; then
-    case $(cat "$out") in
-      *"Running tests/$suite.rs"*) ;;
-      *) cat "$out" >&2; fail "grading harness tests/$suite.rs did not run" ;;
-    esac
+    harness_ran "$out" "$suite" || { cat "$out" >&2; fail "grading harness tests/$suite.rs did not run"; }
   fi
   if [ "$passed" -lt "$MIN_TESTS" ]; then
     cat "$out" >&2
@@ -198,6 +204,26 @@ if [ "${1:-}" = "--self-test" ]; then
     esac
   done
   echo "  PASS planted build.rs and .cargo rejected before cargo runs"
+
+  # 3c. The harness-ran detector must fail when tests/gates.rs did not run, and must hold under
+  # CI's CARGO_TERM_COLOR=always (the defect that made `make gate` red on the runner).
+  printf '     Running unittests src/lib.rs (target/debug/deps/x-1)\ntest result: ok. 9 passed; 0 failed\n' > "$st_scratch/noharness.log"
+  harness_ran "$st_scratch/noharness.log" "$TEST_TARGET" && fail "self-test: harness_ran accepted a log with no tests/$TEST_TARGET.rs run"
+  printf '\033[1m\033[32m     Running\033[0m tests/gates.rs (target/debug/deps/gates-1)\n' > "$st_scratch/colour.log"
+  harness_ran "$st_scratch/colour.log" "$TEST_TARGET" || fail "self-test: harness_ran rejected a colourised tests/$TEST_TARGET.rs run"
+  if [ -n "$base_target" ]; then
+    (CARGO_TERM_COLOR=always CARGO_TARGET_DIR="${base_target}-solution" grade_submission "$lab/solution") > "$st_scratch/solution-colour.log" 2>&1
+    rc=$?
+    rm -rf "${base_target}-solution"
+  else
+    (CARGO_TERM_COLOR=always grade_submission "$lab/solution") > "$st_scratch/solution-colour.log" 2>&1
+    rc=$?
+  fi
+  if [ "$rc" -ne 0 ]; then
+    cat "$st_scratch/solution-colour.log" >&2
+    fail "self-test: solution failed under CARGO_TERM_COLOR=always"
+  fi
+  echo "  PASS harness-ran detector fails without tests/$TEST_TARGET.rs and passes under CARGO_TERM_COLOR=always"
 
   # 4. Genuine 0-test crate must trigger the anti-vacuity guard.
   vac="$st_scratch/vacuous"
