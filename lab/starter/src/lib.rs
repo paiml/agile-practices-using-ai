@@ -1,0 +1,113 @@
+//! C8 lab starter: deterministic agile policy gates wrapping
+//! `backlog-rank`, `capacity-plan`, and `done-gate`.
+//!
+//! Intentionally contains three policy defects for learners to fix.
+#![forbid(unsafe_code)]
+
+/// Deterministic backlog ranking (`contracts/backlog-rank-v1.yaml`).
+pub mod backlog_rank {
+    use std::cmp::Ordering;
+
+    /// One backlog item with positive `effort`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Item {
+        pub id: String,
+        pub value: u32,
+        pub effort: u32,
+        pub risk: u32,
+    }
+
+    /// BUG: compares raw `value` instead of cross-multiplied `value / effort`,
+    /// `risk` descending, and `id` ascending.
+    pub fn compare(a: &Item, b: &Item) -> Ordering {
+        b.value.cmp(&a.value).then_with(|| a.id.cmp(&b.id))
+    }
+
+    /// Return a deterministically ranked copy of `items` without losing or duplicating any item.
+    pub fn rank(items: &[Item]) -> Vec<Item> {
+        let mut out = items.to_vec();
+        out.sort_by(compare);
+        out
+    }
+}
+
+/// Sprint capacity planning with work conservation (`contracts/capacity-plan-v1.yaml`).
+pub mod capacity_plan {
+    /// A backlog item with its story-point estimate.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Estimate {
+        pub id: String,
+        pub points: u32,
+    }
+
+    /// Sprint allocation plus overflow items that did not fit.
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct Plan {
+        pub sprints: Vec<Vec<String>>,
+        pub overflow: Vec<String>,
+    }
+
+    /// Place each item into the first sprint with enough remaining capacity.
+    /// BUG: silently drops items that do not fit instead of appending to `overflow`!
+    pub fn plan(items: &[Estimate], capacity: u32, sprints: usize) -> Plan {
+        let mut out = Plan {
+            sprints: vec![Vec::new(); sprints],
+            overflow: Vec::new(),
+        };
+        let mut used = vec![0u32; sprints];
+        for item in items {
+            for (idx, load) in used.iter_mut().enumerate() {
+                if load.saturating_add(item.points) <= capacity {
+                    *load += item.points;
+                    out.sprints[idx].push(item.id.clone());
+                    break;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Anti-vacuity Definition of Done gate (`contracts/done-gate-v1.yaml`).
+pub mod done_gate {
+    /// Outcome of one named verification check.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct CheckResult {
+        pub name: String,
+        pub passed: bool,
+    }
+
+    /// Gate verdict: `Done` only when at least one check ran and all passed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Verdict {
+        Done,
+        NotDone(Vec<String>),
+        Empty,
+    }
+
+    impl Verdict {
+        /// Exit code: 0 Done, 1 NotDone, 2 Empty.
+        pub fn code(&self) -> u8 {
+            match self {
+                Self::Done => 0,
+                Self::NotDone(_) => 1,
+                Self::Empty => 2,
+            }
+        }
+    }
+
+    /// Evaluate a slice of check results.
+    /// BUG: treats an empty check list as `Verdict::Done` instead of `Verdict::Empty`!
+    pub fn evaluate(checks: &[CheckResult]) -> Verdict {
+        let failed: Vec<String> = checks
+            .iter()
+            .filter(|c| !c.passed)
+            .map(|c| c.name.clone())
+            .collect();
+        if failed.is_empty() {
+            Verdict::Done
+        } else {
+            Verdict::NotDone(failed)
+        }
+    }
+}

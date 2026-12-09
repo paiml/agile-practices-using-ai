@@ -1,0 +1,11 @@
+[workspace]
+
+[package]
+name = "agile-gates-lab"
+version = "0.1.0"
+edition = "2021"
+description = "C8 Coursera Lab: backlog-rank, capacity-plan, and done-gate policy contracts (stdlib-only)"
+license = "MIT"
+publish = false
+
+[dependencies]
