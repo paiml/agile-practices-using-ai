@@ -51,6 +51,7 @@ pv-ontology:
 # starter and every wrong file FAIL, and a lab with no wrong file is RED. The
 # falsifier first shows the check can fail.
 labs:
+	@sh lab/check.sh --self-test
 	@bash scripts/falsify-labs-check.sh
 	@bash scripts/labs-check.sh
 	@bash scripts/sqlite-3717.sh target/sqlite-3.7.17

@@ -1,13 +1,13 @@
 # Coursera Labs image for C8: Leading Teams with AI Agents (backlog-rank, capacity-plan, done-gate).
-# Digest-pinned stdlib-only Rust crate, offline-warmed so `cargo test --offline`
-# runs with zero network access.
+# Digest-pinned stdlib-only Rust crate. It declares no dependencies, so `cargo test --offline`
+# needs no network; the build step below proves the starter and harness compile in the image.
 # Learner container ships only starter/ (never solution/); learners run `./check.sh`
 # inside the container, while `check.sh --self-test` runs in a repo checkout where
 # `lab/solution/` lives.
 #
 # Tool manifest (all verified present below):
 #   - Base image (rust:1.95-slim): sh, bash, cargo, rustc, awk, sha256sum,
-#     mktemp, nice, cat, rm, dirname, pwd, chmod
+#     mktemp, nice, cat, rm, dirname, pwd, chmod, cp, mkdir, printf, find
 FROM rust:1.95-slim@sha256:e14e87345b4d5964ddcc3491d27ee046a0f23820f340c3c1e24da6880141f7c0
 
 ENV CARGO_TERM_COLOR=never
@@ -18,7 +18,7 @@ RUN useradd -m -s /bin/bash learner \
     && chown -R learner:learner /home/learner/.cargo
 
 # Verify every tool called by lab/check.sh is present in the image.
-RUN for tool in sh bash cargo rustc awk sha256sum mktemp nice cat rm dirname pwd chmod; do \
+RUN for tool in sh bash cargo rustc awk sha256sum mktemp nice cat rm dirname pwd chmod cp mkdir printf find; do \
       command -v "$tool" >/dev/null 2>&1 || { echo "missing required tool: $tool" >&2; exit 1; }; \
     done
 

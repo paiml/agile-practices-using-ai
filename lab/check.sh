@@ -34,39 +34,42 @@ verify_and_run_tests() {
   trap 'rm -rf "${scratch:?}"' EXIT INT TERM
   out="$scratch/cargo-test.log"
 
-  target_dir="${CARGO_TARGET_DIR:-}"
-  if [ -z "$target_dir" ] && [ "$lab" != "/home/learner/lab" ]; then
-    target_dir="$scratch/target"
+  # Grade a private copy holding only the crate's manifest, src/ and tests/ (grade_submission
+  # has already refused every other entry). Cargo reads config from the crate's ancestor
+  # directories and from $CARGO_HOME (default $HOME/.cargo), which the learner can write to:
+  # refuse any cargo config above the copy or in the cargo home rather than letting it run.
+  work="$scratch/crate"
+  mkdir -p "$work" || fail "cannot make grading copy"
+  cp "$dir/Cargo.toml" "$work/" || fail "cannot copy Cargo.toml for grading"
+  cp -R "$dir/src" "$work/" || fail "cannot copy src/ for grading"
+  if [ -d "$dir/tests" ]; then
+    cp -R "$dir/tests" "$work/" || fail "cannot copy tests/ for grading"
+  fi
+  up="$scratch"
+  while :; do
+    if [ -e "$up/.cargo/config.toml" ] || [ -e "$up/.cargo/config" ]; then
+      fail "cargo config found above the grading copy ($up/.cargo): not allowed"
+    fi
+    [ "$up" = / ] && break
+    up=$(dirname "$up")
+  done
+  cargo_home="${CARGO_HOME:-${HOME:-/}/.cargo}"
+  if [ -e "$cargo_home/config.toml" ] || [ -e "$cargo_home/config" ]; then
+    fail "cargo config found in cargo home ($cargo_home): not allowed for grading"
   fi
 
   if [ -n "$suite" ]; then
-    if [ -n "$target_dir" ]; then
-      (
-        cd "$dir" || exit 1
-        CARGO_TARGET_DIR="$target_dir" nice -n 10 cargo test -j 8 --test "$suite" --offline
-      ) > "$out" 2>&1
-      rc=$?
-    else
-      (
-        cd "$dir" || exit 1
-        nice -n 10 cargo test -j 8 --test "$suite" --offline
-      ) > "$out" 2>&1
-      rc=$?
-    fi
+    (
+      cd "$work" || exit 1
+      nice -n 10 cargo test -j 8 --test "$suite" --offline
+    ) > "$out" 2>&1
+    rc=$?
   else
-    if [ -n "$target_dir" ]; then
-      (
-        cd "$dir" || exit 1
-        CARGO_TARGET_DIR="$target_dir" nice -n 10 cargo test -j 8 --offline
-      ) > "$out" 2>&1
-      rc=$?
-    else
-      (
-        cd "$dir" || exit 1
-        nice -n 10 cargo test -j 8 --offline
-      ) > "$out" 2>&1
-      rc=$?
-    fi
+    (
+      cd "$work" || exit 1
+      nice -n 10 cargo test -j 8 --offline
+    ) > "$out" 2>&1
+    rc=$?
   fi
 
   passed=$(awk '/^test result: ok\./ { s += $4 } END { print s + 0 }' "$out")
@@ -81,6 +84,12 @@ verify_and_run_tests() {
   if [ "$failed" -ne 0 ]; then
     cat "$out" >&2
     fail "$failed test(s) failed"
+  fi
+  if [ -n "$suite" ]; then
+    case $(cat "$out") in
+      *"Running tests/$suite.rs"*) ;;
+      *) cat "$out" >&2; fail "grading harness tests/$suite.rs did not run" ;;
+    esac
   fi
   if [ "$passed" -lt "$MIN_TESTS" ]; then
     cat "$out" >&2
@@ -103,6 +112,16 @@ grade_submission() {
   actual_tests_sha=$(file_sha256 "$dir/$TEST_REL")
   if [ "$actual_tests_sha" != "$TESTS_SHA256" ]; then
     fail "grading tests modified: $TEST_REL sha256 mismatch (edit only src/lib.rs)"
+  fi
+
+  # Only the pinned files may exist (target/ is build output and is never copied for grading).
+  # A build.rs, .cargo/, rust-toolchain file, extra test or symlink could change what runs.
+  extra=$(cd "$dir" && find . -mindepth 1 \( -path ./target -prune \) -o -type l -print \
+    -o -type d \( -path ./src -o -path ./tests \) -o -type d -print \
+    -o -type f \( -path ./Cargo.toml -o -path ./Cargo.lock -o -path ./src/lib.rs -o -path ./tests/gates.rs \) \
+    -o -print) || fail "cannot list $dir"
+  if [ -n "$extra" ]; then
+    fail "unexpected entries in the crate (edit only src/lib.rs): $(printf '%s\n' "$extra" | head -n 3 | tr '\n' ' ')"
   fi
 
   verify_and_run_tests "$dir" "$TEST_TARGET"
@@ -163,6 +182,22 @@ if [ "${1:-}" = "--self-test" ]; then
     *) cat "$st_scratch/tampered.log" >&2; fail "self-test: tampered tests failed for unexpected reason" ;;
   esac
   echo "  PASS tampered grading tests rejected"
+
+  # 3b. A build script or cargo config planted beside the pinned files must be rejected.
+  for extra_entry in build.rs .cargo/config.toml; do
+    rm -rf "${st_scratch:?}/planted"
+    cp -R "$lab/solution" "$st_scratch/planted" || fail "self-test: cannot copy solution"
+    mkdir -p "$st_scratch/planted/$(dirname "$extra_entry")"
+    printf 'fn main() {}\n' > "$st_scratch/planted/$extra_entry"
+    (grade_submission "$st_scratch/planted") > "$st_scratch/planted.log" 2>&1
+    rc=$?
+    [ "$rc" -ne 0 ] || fail "self-test: planted $extra_entry unexpectedly passed"
+    case $(cat "$st_scratch/planted.log") in
+      *"unexpected entries"*) ;;
+      *) cat "$st_scratch/planted.log" >&2; fail "self-test: planted $extra_entry rejected for unexpected reason" ;;
+    esac
+  done
+  echo "  PASS planted build.rs and .cargo rejected before cargo runs"
 
   # 4. Genuine 0-test crate must trigger the anti-vacuity guard.
   vac="$st_scratch/vacuous"
