@@ -1,5 +1,5 @@
-//! C8 lab starter: deterministic agile policy gates wrapping
-//! `backlog-rank`, `capacity-plan`, and `done-gate`.
+//! C8 lab starter: self-contained stdlib-only Rust lab exercising the same
+//! `backlog-rank`, `capacity-plan`, and `done-gate` policies.
 //!
 //! Intentionally contains three policy defects for learners to fix.
 #![forbid(unsafe_code)]

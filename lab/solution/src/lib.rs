@@ -1,5 +1,5 @@
-//! C8 lab reference solution: deterministic agile policy gates wrapping
-//! `backlog-rank`, `capacity-plan`, and `done-gate`.
+//! C8 lab reference solution: self-contained stdlib-only Rust lab exercising the
+//! same `backlog-rank`, `capacity-plan`, and `done-gate` policies.
 #![forbid(unsafe_code)]
 
 /// Deterministic backlog ranking (`contracts/backlog-rank-v1.yaml`).
