@@ -47,7 +47,29 @@ fn backlog_rank_is_deterministic_and_conserves_items() {
     let r1 = backlog_rank::rank(&items);
     let r2 = backlog_rank::rank(&items);
     assert_eq!(r1, r2);
-    assert_eq!(r1.len(), items.len());
+    // Conservation: the ranked list holds exactly the input items, none lost, duplicated or replaced.
+    let mut ranked_sorted = r1.clone();
+    ranked_sorted.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut input_sorted = items.clone();
+    input_sorted.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(ranked_sorted, input_sorted);
+    // Order: S2 and S1 tie at ratio 3.0, the higher risk (S2) wins; S3 (ratio 1.67) is last.
+    let ids: Vec<&str> = r1.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, vec!["S2", "S1", "S3"]);
+}
+
+#[test]
+fn backlog_ranks_by_exact_integer_ratio_not_float_division() {
+    // 4294967295/4294967294 and 4294967294/4294967293 differ by about 5e-20, far below f64
+    // resolution, so an f64 division ties them and the risk tiebreak would put X first.
+    // Exact cross-multiplication puts Y (the larger ratio) first.
+    let items = vec![
+        item("X", 4_294_967_295, 4_294_967_294, 9),
+        item("Y", 4_294_967_294, 4_294_967_293, 1),
+    ];
+    let ranked = backlog_rank::rank(&items);
+    let ids: Vec<&str> = ranked.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, vec!["Y", "X"]);
 }
 
 #[test]

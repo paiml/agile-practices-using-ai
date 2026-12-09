@@ -26,7 +26,7 @@ It fails on three planted policy defects:
    - Update `backlog_rank::compare` to order by `value / effort` descending using exact integer cross-multiplication (no floating-point rounding), tie-broken by higher `risk`, then ascending `id`.
    - Update `capacity_plan::plan` so any item that fits no sprint is recorded in `Plan::overflow` (work conservation).
    - Update `done_gate::evaluate` so an empty `checks` slice returns `Verdict::Empty` (anti-vacuity).
-3. Run `cd starter && cargo test --offline` to confirm all 9 policy-gate tests pass.
+3. Run `cd starter && cargo test --offline` to confirm all 10 policy-gate tests pass.
 
 ## Verification
 
@@ -36,4 +36,4 @@ Run the lab check from the lab directory (or `sh lab/check.sh` from the repo roo
 ./check.sh
 ```
 
-Success prints `LAB OK` with 9 passing policy-gate tests and exits `0`. (Maintainers running from a full repository checkout where `lab/solution/` exists can also run `sh lab/check.sh --self-test`; the learner container intentionally omits `solution/`.)
+Success prints `LAB OK` with 10 passing policy-gate tests and exits `0`. (Maintainers running from a full repository checkout where `lab/solution/` exists can also run `sh lab/check.sh --self-test`; the learner container intentionally omits `solution/`.)

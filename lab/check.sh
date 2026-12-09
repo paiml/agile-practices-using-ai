@@ -6,11 +6,11 @@
 #   ./check.sh --self-test  # repo-checkout self-test (requires lab/solution/)
 set -u
 lab=$(cd "$(dirname "$0")" && pwd)
-MIN_TESTS=9
+MIN_TESTS=10
 TEST_TARGET=gates
 TEST_REL=tests/gates.rs
 CARGO_TOML_SHA256=9fe49af567ce66325e46cd32825d5d9eefa12cfee98e8be30f5b1155eb60ebf6
-TESTS_SHA256=10d560277fe8853d96cc8a601de1293c2db59288f8aa7e7a5579c4f9d3e9ab49
+TESTS_SHA256=852e92ec249acf9ec2b49eb2ab5095e0a5fc347d55b27bb6f06deff5531d6060
 
 fail() { echo "LAB FAIL: $1" >&2; exit 1; }
 
@@ -205,9 +205,13 @@ if [ "${1:-}" = "--self-test" ]; then
   done
   echo "  PASS planted build.rs and .cargo rejected before cargo runs"
 
-  # 3c. The harness-ran detector must fail when tests/gates.rs did not run, and must hold under
-  # CI's CARGO_TERM_COLOR=always (the defect that made `make gate` red on the runner).
-  printf '     Running unittests src/lib.rs (target/debug/deps/x-1)\ntest result: ok. 9 passed; 0 failed\n' > "$st_scratch/noharness.log"
+  # 3c. The harness-ran detector must fail when tests/gates.rs did not run, and must strip the
+  # ANSI escapes cargo prints under CI's CARGO_TERM_COLOR=always (the defect that made `make gate`
+  # red on the runner). The colour path is proven by the synthetic colourised log below. The
+  # end-to-end run only proves that an inherited CARGO_TERM_COLOR=always cannot break grading,
+  # because verify_and_run_tests pins cargo to CARGO_TERM_COLOR=never; it does not make cargo
+  # emit colour.
+  printf '     Running unittests src/lib.rs (target/debug/deps/x-1)\ntest result: ok. 10 passed; 0 failed\n' > "$st_scratch/noharness.log"
   harness_ran "$st_scratch/noharness.log" "$TEST_TARGET" && fail "self-test: harness_ran accepted a log with no tests/$TEST_TARGET.rs run"
   printf '\033[1m\033[32m     Running\033[0m tests/gates.rs (target/debug/deps/gates-1)\n' > "$st_scratch/colour.log"
   harness_ran "$st_scratch/colour.log" "$TEST_TARGET" || fail "self-test: harness_ran rejected a colourised tests/$TEST_TARGET.rs run"
@@ -223,7 +227,7 @@ if [ "${1:-}" = "--self-test" ]; then
     cat "$st_scratch/solution-colour.log" >&2
     fail "self-test: solution failed under CARGO_TERM_COLOR=always"
   fi
-  echo "  PASS harness-ran detector fails without tests/$TEST_TARGET.rs and passes under CARGO_TERM_COLOR=always"
+  echo "  PASS harness-ran detector fails without tests/$TEST_TARGET.rs, strips ANSI colour from a synthetic log, and grading is unaffected by an inherited CARGO_TERM_COLOR=always"
 
   # 4. Genuine 0-test crate must trigger the anti-vacuity guard.
   vac="$st_scratch/vacuous"
