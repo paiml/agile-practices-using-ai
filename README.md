@@ -1,5 +1,7 @@
 # Agile Practices Using AI: code examples
 
+[![CI](https://github.com/paiml/agile-practices-using-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/paiml/agile-practices-using-ai/actions/workflows/ci.yml)
+
 ![Agile Practices Using AI](docs/hero.png)
 
 Runnable Rust examples for the course **Agile Practices Using AI**. Each
